@@ -356,7 +356,7 @@ impl Client {
                 params.push(pm);
             }
 
-            query.push_str(" ORDER BY priority ASC, created_at ASC");
+            query.push_str(" ORDER BY priority ASC, id ASC");
             if let Some(l) = limit {
                 query.push_str(&format!(" LIMIT {}", l));
             }
@@ -416,7 +416,7 @@ impl Client {
 
         let mut stmt = conn.prepare(
             "SELECT id, sender, recipient, body, thread_id, priority, requires_ack, created_at FROM messages \
-             ORDER BY created_at DESC LIMIT ?1",
+             ORDER BY id DESC LIMIT ?1",
         )?;
 
         let messages = stmt
@@ -609,7 +609,7 @@ impl Client {
         let conn = self.connect()?;
         let mut stmt = conn.prepare(
             "SELECT id, sender, recipient, body, thread_id, priority, requires_ack, created_at FROM messages \
-             WHERE thread_id = ?1 ORDER BY created_at ASC",
+             WHERE thread_id = ?1 ORDER BY id ASC",
         )?;
 
         let messages = stmt.query_map(params![thread_id], |row| {
@@ -1371,6 +1371,77 @@ mod tests {
         let result = client.wait_for_messages(1, f64::NAN);
         assert!(result.is_err());
         assert!(result.unwrap_err().to_string().contains("finite"));
+    }
+
+    // ---- message ordering tests ----
+
+    #[test]
+    fn test_recv_same_priority_orders_by_id_not_timestamp() {
+        let client = Client::new("test_rust_recv_id_order", "bob").unwrap();
+        let _ = client.clear();
+        client.init_project().unwrap();
+        let conn = client.connect().unwrap();
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, priority, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params!["alice", "bob", "first-inserted", 3, 200.0_f64],
+        ).unwrap();
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, priority, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params!["alice", "bob", "second-inserted", 3, 100.0_f64],
+        ).unwrap();
+        drop(conn);
+        let msgs = client.recv(0.0, false, true, Some(2), None).unwrap();
+        assert_eq!(msgs.len(), 2);
+        assert_eq!(msgs[0].body, "first-inserted");
+        assert_eq!(msgs[1].body, "second-inserted");
+        let _ = client.clear();
+    }
+
+    #[test]
+    fn test_thread_orders_by_id_not_timestamp() {
+        let client = Client::new("test_rust_thread_id_order", "alice").unwrap();
+        let _ = client.clear();
+        client.init_project().unwrap();
+        let conn = client.connect().unwrap();
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, thread_id, priority, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params!["alice", "bob", "thread-first", "thread-order", 3, 200.0_f64],
+        ).unwrap();
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, thread_id, priority, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params!["alice", "bob", "thread-second", "thread-order", 3, 100.0_f64],
+        ).unwrap();
+        drop(conn);
+        let msgs = client.thread("thread-order").unwrap();
+        assert_eq!(msgs.len(), 2);
+        assert_eq!(msgs[0].body, "thread-first");
+        assert_eq!(msgs[1].body, "thread-second");
+        let _ = client.clear();
+    }
+
+    #[test]
+    fn test_peek_orders_by_id_not_timestamp() {
+        let client = Client::new("test_rust_peek_id_order", "alice").unwrap();
+        let _ = client.clear();
+        client.init_project().unwrap();
+        let conn = client.connect().unwrap();
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, priority, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params!["alice", "bob", "peek-first", 3, 200.0_f64],
+        ).unwrap();
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, priority, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params!["alice", "bob", "peek-second", 3, 100.0_f64],
+        ).unwrap();
+        drop(conn);
+        let msgs = client.peek(10).unwrap();
+        assert_eq!(msgs.len(), 2);
+        assert_eq!(msgs[0].body, "peek-first");
+        assert_eq!(msgs[1].body, "peek-second");
+        let limited = client.peek(1).unwrap();
+        assert_eq!(limited.len(), 1);
+        assert_eq!(limited[0].body, "peek-second");
+        let _ = client.clear();
     }
 
     // ---- task tests (phase 2) ----

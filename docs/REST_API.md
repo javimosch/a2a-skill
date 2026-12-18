@@ -85,13 +85,15 @@ Response:
 }
 ```
 
+Messages are returned oldest first by insertion id (FIFO).
+
 ### Peek Messages
 
 ```
 GET /messages?limit=50
 ```
 
-Returns recent messages without marking as read.
+Returns recent messages without marking as read, oldest first by insertion id.
 
 ### Search Messages
 
@@ -107,7 +109,7 @@ Search messages by substring (case-insensitive).
 GET /thread?id=42
 ```
 
-Retrieve all messages in a thread.
+Retrieve all messages in a thread, oldest first by insertion id.
 
 ### Get Statistics
 

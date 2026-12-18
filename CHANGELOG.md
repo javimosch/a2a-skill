@@ -16,6 +16,12 @@ All notable changes to a2a-skill are documented here.
   process. Prefer dashboard API keys over copying browser `auth.json`.
 
 ### Fixed
+- **Message ordering: `recv` now breaks priority ties by insertion `id` (FIFO)** —
+  `a2a recv` and all client libraries now order same-priority messages by `id`
+  (`priority ASC, id ASC`) instead of `created_at`, so concurrent writers with
+  out-of-order timestamps are delivered in insertion order. `thread` and `peek`
+  order by `id`, and the ordering guarantee is documented in README, `--help`,
+  and the API docs. The bundled Go `a2a` binary is rebuilt with these changes.
 - **`install.sh`**: refuse to `ln -sfn "$DIR" "$DIR"` when the repo already lives
   at `~/.agents/skills/a2a` (that replaced the checkout with a self-symlink).
 - **`install.sh`**: when a real skill directory already exists, back it up

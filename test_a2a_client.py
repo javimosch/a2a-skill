@@ -534,6 +534,28 @@ class TestA2AClient(unittest.TestCase):
         results = alice.search("searchable", limit=3)
         self.assertLessEqual(len(results), 3)
 
+    def test_thread_orders_by_id_not_timestamp(self):
+        """thread() orders messages by insertion id, not created_at."""
+        alice = A2AClient(self.project, "alice")
+        conn = make_connection(self.project_dir / "database.db")
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, thread_id, created_at) "
+            "VALUES (?,?,?,?,?)",
+            ("alice", "bob", "thread-first", "thread-order", 200.0),
+        )
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, thread_id, created_at) "
+            "VALUES (?,?,?,?,?)",
+            ("bob", "alice", "thread-second", "thread-order", 100.0),
+        )
+        conn.commit()
+        conn.close()
+        messages = alice.thread("thread-order")
+        self.assertEqual(
+            [m["body"] for m in messages],
+            ["thread-first", "thread-second"],
+        )
+
     def test_thread_returns_empty_for_nonexistent_thread(self):
         """thread() returns [] when thread_id has no messages."""
         alice = A2AClient(self.project, "alice")
@@ -693,6 +715,54 @@ class TestA2AClient(unittest.TestCase):
         messages = bob.recv(wait=1, limit=3)
         bodies = [m["body"] for m in messages]
         self.assertEqual(bodies, ["first", "second", "third"])
+
+    def test_recv_same_priority_orders_by_id_not_timestamp(self):
+        """recv() breaks priority ties by insertion id, not created_at."""
+        alice = A2AClient(self.project, "alice")
+        bob = A2AClient(self.project, "bob")
+        alice.register("tester")
+        bob.register("tester")
+        conn = make_connection(self.project_dir / "database.db")
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, priority, created_at) "
+            "VALUES (?,?,?,?,?)",
+            ("alice", "bob", "first-inserted", 3, 200.0),
+        )
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, priority, created_at) "
+            "VALUES (?,?,?,?,?)",
+            ("alice", "bob", "second-inserted", 3, 100.0),
+        )
+        conn.commit()
+        conn.close()
+        messages = bob.recv(wait=0, limit=2)
+        self.assertEqual(
+            [m["body"] for m in messages],
+            ["first-inserted", "second-inserted"],
+        )
+
+    def test_peek_orders_by_id_not_timestamp(self):
+        """peek() returns recent messages oldest first by insertion id."""
+        alice = A2AClient(self.project, "alice")
+        conn = make_connection(self.project_dir / "database.db")
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, created_at) VALUES (?,?,?,?)",
+            ("alice", "bob", "peek-first", 200.0),
+        )
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, created_at) VALUES (?,?,?,?)",
+            ("alice", "bob", "peek-second", 100.0),
+        )
+        conn.commit()
+        conn.close()
+        self.assertEqual(
+            [m["body"] for m in alice.peek(limit=10)],
+            ["peek-first", "peek-second"],
+        )
+        self.assertEqual(
+            [m["body"] for m in alice.peek(limit=1)],
+            ["peek-second"],
+        )
 
     def test_send_empty_body_rejected(self):
         """send() with empty body raises ValueError."""

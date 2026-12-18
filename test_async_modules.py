@@ -211,6 +211,27 @@ class TestA2AClientAsync(unittest.TestCase):
         messages = run_async(self.bob.recv(wait=1))
         self.assertGreater(len(messages), 0)
 
+    def test_peek_orders_by_id_not_timestamp(self):
+        """peek() returns recent messages oldest first by insertion id."""
+        conn = make_connection(Path(self.test_home) / ".a2a" / self.project / "database.db")
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, created_at) VALUES (?,?,?,?)",
+            ("alice", "bob", "async-peek-first", 200.0),
+        )
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, created_at) VALUES (?,?,?,?)",
+            ("alice", "bob", "async-peek-second", 100.0),
+        )
+        conn.commit()
+        conn.close()
+        messages = run_async(self.alice.peek(limit=10))
+        self.assertEqual(
+            [m["body"] for m in messages],
+            ["async-peek-first", "async-peek-second"],
+        )
+        limited = run_async(self.alice.peek(limit=1))
+        self.assertEqual([m["body"] for m in limited], ["async-peek-second"])
+
     def test_list_peers(self):
         """list_peers() returns registered agents."""
         peers = run_async(self.alice.list_peers())

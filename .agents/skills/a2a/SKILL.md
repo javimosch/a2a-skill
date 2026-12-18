@@ -228,6 +228,7 @@ common skill installation paths:
 
 == How to communicate ==
 You have a shell/bash tool. Use ONLY the `a2a` CLI to talk to peers.
+`recv` delivers by priority (1=URGENT first), then insertion id (FIFO).
 A2A_PROJECT={PROJECT} is already in the environment.
 
   # see who is online (json includes their roles and prompts)

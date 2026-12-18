@@ -131,6 +131,83 @@ func TestSendRecv(t *testing.T) {
 	}
 }
 
+func TestRecvSamePriorityOrdersByID(t *testing.T) {
+	c, cleanup := setupTestProject(t)
+	defer cleanup()
+
+	c.AgentID = "alice"
+	c.Register("planner", "", "", nil, false)
+	c2 := setupTestClient(t, c.Project, "bob")
+	c2.InitProject()
+	c2.Register("critic", "", "", nil, false)
+
+	db, err := c.connect()
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	if _, err := db.Exec(
+		"INSERT INTO messages(sender, recipient, body, priority, created_at) VALUES (?,?,?,?,?)",
+		"alice", "bob", "first-inserted", 3, 200.0,
+	); err != nil {
+		t.Fatalf("insert first: %v", err)
+	}
+	if _, err := db.Exec(
+		"INSERT INTO messages(sender, recipient, body, priority, created_at) VALUES (?,?,?,?,?)",
+		"alice", "bob", "second-inserted", 3, 100.0,
+	); err != nil {
+		t.Fatalf("insert second: %v", err)
+	}
+	db.Close()
+
+	msgs, err := c2.Recv(RecvOpts{Wait: 0, UnreadOnly: true, Limit: 2})
+	if err != nil {
+		t.Fatalf("Recv: %v", err)
+	}
+	if len(msgs) != 2 {
+		t.Fatalf("expected 2 messages, got %d", len(msgs))
+	}
+	if msgs[0].Body != "first-inserted" || msgs[1].Body != "second-inserted" {
+		t.Fatalf("expected insertion id order [first-inserted second-inserted], got [%s %s]", msgs[0].Body, msgs[1].Body)
+	}
+}
+
+func TestThreadOrdersByID(t *testing.T) {
+	c, cleanup := setupTestProject(t)
+	defer cleanup()
+
+	c.AgentID = "alice"
+	c.Register("planner", "", "", nil, false)
+
+	db, err := c.connect()
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	if _, err := db.Exec(
+		"INSERT INTO messages(sender, recipient, body, thread_id, priority, created_at) VALUES (?,?,?,?,?,?)",
+		"alice", "bob", "thread-first", "thread-order", 3, 200.0,
+	); err != nil {
+		t.Fatalf("insert first: %v", err)
+	}
+	if _, err := db.Exec(
+		"INSERT INTO messages(sender, recipient, body, thread_id, priority, created_at) VALUES (?,?,?,?,?,?)",
+		"alice", "bob", "thread-second", "thread-order", 3, 100.0,
+	); err != nil {
+		t.Fatalf("insert second: %v", err)
+	}
+	db.Close()
+
+	msgs, err := c.Thread("thread-order")
+	if err != nil {
+		t.Fatalf("Thread: %v", err)
+	}
+	if len(msgs) != 2 {
+		t.Fatalf("expected 2 thread messages, got %d", len(msgs))
+	}
+	if msgs[0].Body != "thread-first" || msgs[1].Body != "thread-second" {
+		t.Fatalf("expected insertion id order [thread-first thread-second], got [%s %s]", msgs[0].Body, msgs[1].Body)
+	}
+}
+
 func TestSendBroadcast(t *testing.T) {
 	c, cleanup := setupTestProject(t)
 	defer cleanup()
@@ -168,6 +245,47 @@ func TestPeek(t *testing.T) {
 	}
 	if len(msgs) != 2 {
 		t.Fatalf("expected 2 messages, got %d", len(msgs))
+	}
+}
+
+func TestPeekOrdersByIDNotTimestamp(t *testing.T) {
+	c, cleanup := setupTestProject(t)
+	defer cleanup()
+
+	c.AgentID = "alice"
+	c.Register("planner", "", "", nil, false)
+
+	db, err := c.connect()
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	if _, err := db.Exec(
+		"INSERT INTO messages(sender, recipient, body, priority, created_at) VALUES (?,?,?,?,?)",
+		"alice", "bob", "peek-first", 3, 200.0,
+	); err != nil {
+		t.Fatalf("insert first: %v", err)
+	}
+	if _, err := db.Exec(
+		"INSERT INTO messages(sender, recipient, body, priority, created_at) VALUES (?,?,?,?,?)",
+		"alice", "bob", "peek-second", 3, 100.0,
+	); err != nil {
+		t.Fatalf("insert second: %v", err)
+	}
+	db.Close()
+
+	msgs, err := c.Peek(10)
+	if err != nil {
+		t.Fatalf("Peek: %v", err)
+	}
+	if len(msgs) != 2 || msgs[0].Body != "peek-first" || msgs[1].Body != "peek-second" {
+		t.Fatalf("expected insertion id order [peek-first peek-second], got %v", msgs)
+	}
+	limited, err := c.Peek(1)
+	if err != nil {
+		t.Fatalf("Peek(1): %v", err)
+	}
+	if len(limited) != 1 || limited[0].Body != "peek-second" {
+		t.Fatalf("expected most recently inserted message [peek-second], got %v", limited)
 	}
 }
 
@@ -718,9 +836,9 @@ func TestFTSSTriggers(t *testing.T) {
 
 func TestMessageStruct(t *testing.T) {
 	m := Message{
-		ID:      1,
-		Sender:  "alice",
-		Body:    "hello",
+		ID:        1,
+		Sender:    "alice",
+		Body:      "hello",
 		CreatedAt: 1234567890.5,
 	}
 	if m.ID != 1 || m.Sender != "alice" || m.Body != "hello" {

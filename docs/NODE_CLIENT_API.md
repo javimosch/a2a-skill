@@ -86,7 +86,7 @@ const msgId2 = await client.send('bob', 'Follow-up', null, 'thread-1'); // with 
 
 ### recv(wait, unreadOnly, includeSelf, limit)
 
-Receive messages addressed to this agent.
+Receive messages addressed to this agent. Messages are ordered by priority (1=URGENT first), then insertion id (FIFO within a priority level).
 
 ```javascript
 const messages = await client.recv(10);  // Wait up to 10 seconds
@@ -178,7 +178,7 @@ const results = await client.search('important', 100);
 
 ### thread(threadId)
 
-Get all messages in a thread.
+Get all messages in a thread, ordered by insertion id (oldest first).
 
 ```javascript
 const threadMessages = await client.thread("42");

@@ -365,6 +365,32 @@ class TestIntegration(unittest.TestCase):
         self.assertIn("body", msgs[0])
         self.assertIn("sender", msgs[0])
 
+    def test_peek_orders_by_id_not_timestamp(self):
+        """Peek orders by insertion id, not created_at, and keeps latest ids."""
+        a2a("register", "alice", project=self.project)
+        a2a("register", "bob", project=self.project)
+        conn = make_connection(db_path(self.project))
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, created_at) VALUES (?,?,?,?)",
+            ("alice", "bob", "cli-peek-first", 200.0),
+        )
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, created_at) VALUES (?,?,?,?)",
+            ("alice", "bob", "cli-peek-second", 100.0),
+        )
+        conn.commit()
+        conn.close()
+        result = a2a("peek", "--limit", "10", "--json", project=self.project)
+        self.assertEqual(
+            [m["body"] for m in json.loads(result.stdout)],
+            ["cli-peek-first", "cli-peek-second"],
+        )
+        result = a2a("peek", "--limit", "1", "--json", project=self.project)
+        self.assertEqual(
+            [m["body"] for m in json.loads(result.stdout)],
+            ["cli-peek-second"],
+        )
+
     # ---- include-self ----
     def test_include_self(self):
         """--include-self allows an agent to see its own messages."""

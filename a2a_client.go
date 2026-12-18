@@ -297,7 +297,7 @@ func (c *Client) Recv(opts RecvOpts) ([]Message, error) {
 		args = append(args, *opts.PriorityMin)
 	}
 
-	query += " ORDER BY priority ASC, created_at ASC"
+	query += " ORDER BY priority ASC, id ASC"
 	if opts.Limit > 0 {
 		query += " LIMIT ?"
 		args = append(args, opts.Limit)
@@ -369,7 +369,7 @@ func (c *Client) Peek(limit int) ([]Message, error) {
 	db.Exec("DELETE FROM messages WHERE ttl_seconds IS NOT NULL AND created_at + ttl_seconds < ?", nowSec())
 
 	rows, err := db.Query(
-		"SELECT id, sender, recipient, body, thread_id, priority, requires_ack, created_at FROM messages ORDER BY created_at DESC LIMIT ?",
+		"SELECT id, sender, recipient, body, thread_id, priority, requires_ack, created_at FROM messages ORDER BY id DESC LIMIT ?",
 		limit,
 	)
 	if err != nil {
@@ -631,7 +631,7 @@ func (c *Client) Thread(threadID string) ([]Message, error) {
 	defer db.Close()
 
 	rows, err := db.Query(
-		"SELECT id, sender, recipient, body, thread_id, priority, requires_ack, created_at FROM messages WHERE thread_id = ? ORDER BY created_at ASC",
+		"SELECT id, sender, recipient, body, thread_id, priority, requires_ack, created_at FROM messages WHERE thread_id = ? ORDER BY id ASC",
 		threadID,
 	)
 	if err != nil {

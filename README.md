@@ -105,6 +105,8 @@ a2a project                                                     # show resolved 
 Project name resolves from `--project NAME`, then `$A2A_PROJECT`, then `basename($PWD)`.
 One project = one database = one isolated bus.
 
+**Message ordering:** `a2a recv` delivers unread messages by priority (1=URGENT, 2=HIGH, 3=NORMAL, 4=LOW), then by insertion `id` — FIFO within a priority level. `a2a thread` orders messages by insertion `id`. `a2a peek` returns recent messages oldest first, ordered by insertion `id`.
+
 ---
 
 ## 🤖 For AI Agents

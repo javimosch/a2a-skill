@@ -83,7 +83,8 @@ msgID, err := client.SendSimple("bob", "Hello")
 
 Receive messages with full options (struct-based API). Calls `CleanupExpired()`
 and `Touch()` internally before fetching. Returns after finding messages, or
-after `opts.Wait` seconds.
+after `opts.Wait` seconds. Messages are ordered by priority (1=URGENT first),
+then insertion id (FIFO within a priority level).
 
 ```go
 import "time"
@@ -117,7 +118,7 @@ messages, err := client.RecvSimple(30.0, true, false, 10)
 
 ### Peek(limit int) ([]Message, error)
 
-View recent messages without marking as read.
+View recent messages without marking as read. Returned oldest first.
 
 ```go
 recent, err := client.Peek(50)
@@ -175,7 +176,7 @@ results, err := client.Search("important", 100)
 
 ### Thread(threadID string) ([]Message, error)
 
-Get all messages in a thread.
+Get all messages in a thread, ordered by insertion id (oldest first).
 
 ```go
 messages, err := client.Thread("42")

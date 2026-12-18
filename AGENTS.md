@@ -198,14 +198,14 @@ a2a-skill/
 ├── src/lib.rs            Rust client (15 tests)
 ├── Cargo.toml            Rust workspace configuration
 ├── Cargo.lock
-├── test_a2a.py           unit tests (157)
-├── test_a2a_client.py    Python client tests (87)
+├── test_a2a.py           unit tests (186)
+├── test_a2a_client.py    Python client tests (110)
 ├── test_integration.py   integration tests (105)
 ├── test_v13_features.py   v1.3 satellite module tests (140)
 ├── test_git_aware.py     git-aware module tests (65)
-├── test_server.py        REST API tests (70)
+├── test_server.py        REST API tests (72)
 ├── test_async_modules.py async client tests (96, 3 skip-guarded classes)
-├── test_artifacts_util.py artifact build util tests (84)     ← 914 unit tests total (804 Python + 60 Go + 35 JS + 15 Rust)
+├── test_artifacts_util.py artifact build util tests (84)     ← 1028 unit tests total (858 Python + 82 Go + 55 JS + 33 Rust)
 ├── benchmark.py
 ├── dashboard.py
 ├── WEB_UI_README.md      Web UI documentation
@@ -412,7 +412,7 @@ Agent activity can be monitored live from the bus:
 | Removing iteration cap for long-running tasks | Default `--max-turns` limits may be too low for complex multi-agent coordination tasks. Use `--max-turns 999999` (or similar high value) in `spawn_team.sh` or `a2a-spawn` to prevent agents from stopping mid-task. Modify the spawn script to add this flag to the CLI invocation. |
 | QA agent improves verification quality | Adding a dedicated QA reviewer agent to multi-agent teams catches issues that the implementing agents miss. The QA agent should be spawned separately, review all changes, test the implementation, and report findings back to the team. Pattern: spawn improver-1, improver-2, then qa. |
 | Database clearing between smoke tests | When re-running smoke tests on the same project, clear the database first: `rm -rf ~/.a2a/{project-name}`. Otherwise, old agents, messages, and state from previous runs interfere with the new test. This is critical when testing new features like Phase 2 tasks that create schema changes. |
-### Unit tests (157 tests, stdlib only)
+### Unit tests (186 tests, stdlib only)
 
 ```bash
 python3 test_a2a.py -v

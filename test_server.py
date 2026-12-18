@@ -253,6 +253,25 @@ class TestA2ARestServer(unittest.TestCase):
         received_bodies = [m["body"] for m in body["messages"]]
         self.assertIn(unique_msg, received_bodies)
 
+    def test_recv_same_timestamp_orders_by_id(self):
+        """POST /recv breaks created_at ties by insertion id (FIFO)."""
+        agent = f"order-recv-{time.time()}"
+        conn = make_connection(self.db_path)
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, created_at) VALUES (?,?,?,?)",
+            ("alice", agent, "recv-first-inserted", 200.0),
+        )
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, created_at) VALUES (?,?,?,?)",
+            ("alice", agent, "recv-second-inserted", 100.0),
+        )
+        conn.commit()
+        conn.close()
+        _, body = self._post("/recv", {"agent": agent, "limit": 10})
+        wanted = {"recv-first-inserted", "recv-second-inserted"}
+        bodies = [m["body"] for m in body["messages"] if m["body"] in wanted]
+        self.assertEqual(bodies, ["recv-first-inserted", "recv-second-inserted"])
+
     def test_recv_limit_caps_messages(self):
         """POST /recv with limit returns at most N messages."""
         for i in range(3):
@@ -306,6 +325,24 @@ class TestA2ARestServer(unittest.TestCase):
         status, body = self._get("/thread")
         self.assertEqual(status, 400)
         self.assertIn("error", body)
+
+    def test_thread_orders_by_id_not_timestamp(self):
+        """GET /thread orders messages by insertion id, not created_at."""
+        thread_id = f"order-thread-{time.time()}"
+        conn = make_connection(self.db_path)
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, thread_id, created_at) VALUES (?,?,?,?,?)",
+            ("alice", "bob", "thread-first", thread_id, 200.0),
+        )
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, thread_id, created_at) VALUES (?,?,?,?,?)",
+            ("bob", "alice", "thread-second", thread_id, 100.0),
+        )
+        conn.commit()
+        conn.close()
+        _, body = self._get(f"/thread?id={thread_id}")
+        bodies = [m["body"] for m in body["messages"]]
+        self.assertEqual(bodies, ["thread-first", "thread-second"])
 
     def test_thread_returns_empty_for_unknown_thread(self):
         """GET /thread with unknown id returns empty messages."""
@@ -457,6 +494,24 @@ class TestA2ARestServer(unittest.TestCase):
         """GET /messages with limit=0 returns 400."""
         status, _ = self._get("/messages?limit=0")
         self.assertEqual(status, 400)
+
+    def test_peek_orders_by_id_not_timestamp(self):
+        """GET /messages returns recent messages oldest first by insertion id."""
+        conn = make_connection(self.db_path)
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, created_at) VALUES (?,?,?,?)",
+            ("alice", "bob", "server-peek-first", 200.0),
+        )
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, created_at) VALUES (?,?,?,?)",
+            ("alice", "bob", "server-peek-second", 100.0),
+        )
+        conn.commit()
+        conn.close()
+        _, body = self._get("/messages?limit=10")
+        wanted = {"server-peek-first", "server-peek-second"}
+        bodies = [m["body"] for m in body["messages"] if m["body"] in wanted]
+        self.assertEqual(bodies, ["server-peek-first", "server-peek-second"])
 
     def test_stats_all_fields_present(self):
         """GET /stats returns all five required fields."""

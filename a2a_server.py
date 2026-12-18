@@ -140,7 +140,7 @@ class A2ARequestHandler(BaseHTTPRequestHandler):
                     'SELECT id, sender, recipient, body, thread_id, created_at FROM messages '
                     'WHERE (recipient = ? OR recipient IS NULL) '
                     'AND NOT EXISTS (SELECT 1 FROM reads WHERE agent_id = ? AND message_id = messages.id) '
-                    'ORDER BY created_at LIMIT ?',
+                    'ORDER BY id ASC LIMIT ?',
                     (agent, agent, limit)
                 ).fetchall()
             else:
@@ -148,7 +148,7 @@ class A2ARequestHandler(BaseHTTPRequestHandler):
                     'SELECT id, sender, recipient, body, thread_id, created_at FROM messages '
                     'WHERE (recipient = ? OR recipient IS NULL) AND sender != ? '
                     'AND NOT EXISTS (SELECT 1 FROM reads WHERE agent_id = ? AND message_id = messages.id) '
-                    'ORDER BY created_at LIMIT ?',
+                    'ORDER BY id ASC LIMIT ?',
                     (agent, agent, agent, limit)
                 ).fetchall()
 
@@ -197,7 +197,7 @@ class A2ARequestHandler(BaseHTTPRequestHandler):
             db.commit()
             rows = db.execute(
                 'SELECT id, sender, recipient, body, created_at FROM messages '
-                'ORDER BY created_at DESC LIMIT ?',
+                'ORDER BY id DESC LIMIT ?',
                 (limit,)
             ).fetchall()
             messages = [{'id': r[0], 'sender': r[1], 'recipient': r[2], 'body': r[3], 'created_at': r[4]} for r in reversed(rows)]
@@ -254,7 +254,7 @@ class A2ARequestHandler(BaseHTTPRequestHandler):
             )
             db.commit()
             rows = db.execute(
-                'SELECT id, sender, body, created_at FROM messages WHERE thread_id = ? ORDER BY created_at ASC',
+                'SELECT id, sender, body, created_at FROM messages WHERE thread_id = ? ORDER BY id ASC',
                 (thread_id,)
             ).fetchall()
             messages = [{'id': r[0], 'sender': r[1], 'body': r[2], 'created_at': r[3]} for r in rows]

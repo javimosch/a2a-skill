@@ -152,7 +152,7 @@ class PriorityClientAsync:
             unread_only: Only return unread messages
             include_self: Include messages sent by this agent
             limit: Max messages to return (0 = unlimited)
-            priority_aware: Order by priority (highest first), then timestamp
+            priority_aware: Order by priority (highest first), then insertion id (FIFO)
 
         Returns:
             List of message dicts ordered by priority (if priority_aware)
@@ -184,11 +184,11 @@ class PriorityClientAsync:
                     )
                     params.append(self.agent_id)
 
-                # Order by priority (desc) then timestamp (asc)
+                # Order by priority (desc) then insertion id (asc, FIFO)
                 if priority_aware:
-                    base += "ORDER BY m.priority DESC, m.created_at ASC "
+                    base += "ORDER BY m.priority DESC, m.id ASC "
                 else:
-                    base += "ORDER BY m.created_at ASC "
+                    base += "ORDER BY m.id ASC "
 
                 if limit:
                     base += "LIMIT ?"
@@ -267,7 +267,7 @@ class PriorityClientAsync:
                     )
                     params.append(self.agent_id)
 
-                base += "ORDER BY m.created_at ASC "
+                base += "ORDER BY m.id ASC "
 
                 if limit:
                     base += "LIMIT ?"
@@ -316,7 +316,7 @@ class PriorityClientAsync:
             limit: Max messages to return (0 = unlimited)
 
         Returns:
-            List of message dicts ordered by priority desc, then timestamp asc
+            List of message dicts ordered by priority desc, then insertion id asc (FIFO)
         """
         conn = await self._connect()
         try:
@@ -345,7 +345,7 @@ class PriorityClientAsync:
                     )
                     params.append(self.agent_id)
 
-                base += "ORDER BY m.priority DESC, m.created_at ASC "
+                base += "ORDER BY m.priority DESC, m.id ASC "
 
                 if limit:
                     base += "LIMIT ?"

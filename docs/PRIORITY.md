@@ -259,21 +259,25 @@ CREATE INDEX idx_messages_priority ON messages(priority);
 
 When `priority_aware=True`, messages are ordered:
 1. **By priority** — DESC (highest first: 4, 3, 2, 1)
-2. **By timestamp** — ASC (oldest within priority first)
+2. **By insertion id** — ASC (FIFO within a priority)
 
 This ensures:
 - Critical messages appear before high-priority
 - High-priority appears before normal
-- Older messages within same priority appear first (FIFO fairness)
+- Messages within the same priority are delivered in insertion (`id`) order — FIFO — even when two concurrent writers stamped `created_at` out of order
+
+When `priority_aware=False`, messages are ordered by insertion id only (pure FIFO).
+
+> **Note:** the core `a2a recv` CLI uses the opposite priority scale (1=URGENT, 2=HIGH, 3=NORMAL, 4=LOW) and orders by `priority ASC, id ASC`; `PriorityClient` orders by `priority DESC, id ASC` (4=CRITICAL first).
 
 ### Example Ordering
 
 ```
-Message 1: priority=4, created_at=1000  ← first (critical, oldest)
-Message 2: priority=4, created_at=1100  ← second (critical, newer)
-Message 3: priority=3, created_at=900   ← third (high priority)
-Message 4: priority=2, created_at=1200  ← fourth (normal)
-Message 5: priority=1, created_at=800   ← fifth (low priority)
+Message 1: priority=4, id=1  ← first (critical, oldest)
+Message 2: priority=4, id=2  ← second (critical, newer)
+Message 3: priority=3, id=3  ← third (high priority)
+Message 4: priority=2, id=4  ← fourth (normal)
+Message 5: priority=1, id=5  ← fifth (low priority)
 ```
 
 ## Common Patterns

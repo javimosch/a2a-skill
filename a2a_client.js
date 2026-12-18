@@ -137,7 +137,8 @@ class A2AClient {
    * @param {boolean} [includeSelf]    - Include messages from self
    * @param {number}  [limit=0]        - Max results (0 = unlimited)
    * @param {number}  [priorityMin]    - Min priority (1=URGENT, 4=LOW)
-   * @returns {Promise<Array>}
+   * @returns {Promise<Array>} Messages ordered by priority (1=URGENT first),
+   *   then insertion id (FIFO within a priority level)
    */
   async recv(wait = 0, unreadOnly = true, includeSelf = false, limit = 0, priorityMin = null) {
     if (typeof wait !== 'number' || !Number.isFinite(wait)) {
@@ -180,7 +181,7 @@ class A2AClient {
         query += ' AND m.priority <= ?';
         params.push(priorityMin);
       }
-      query += ' ORDER BY m.priority ASC, m.created_at ASC';
+      query += ' ORDER BY m.priority ASC, m.id ASC';
       if (limit) {
         query += ' LIMIT ?';
         params.push(limit);
@@ -221,7 +222,7 @@ class A2AClient {
     const db = this._connect();
     this._cleanupExpired(db);
     const rows = db.prepare(
-      'SELECT id, sender, recipient, body, thread_id, priority, requires_ack, created_at FROM messages ORDER BY created_at DESC LIMIT ?'
+      'SELECT id, sender, recipient, body, thread_id, priority, requires_ack, created_at FROM messages ORDER BY id DESC LIMIT ?'
     ).all(limit);
     db.close();
     return rows.reverse();
@@ -362,7 +363,7 @@ class A2AClient {
   }
 
   /**
-   * Get all messages in a thread.
+   * Get all messages in a thread, ordered by insertion id (oldest first).
    * @param {string} threadId
    * @returns {Promise<Array>}
    */
@@ -375,7 +376,7 @@ class A2AClient {
     }
     const db = this._connect();
     const rows = db.prepare(
-      'SELECT id, sender, recipient, body, thread_id, priority, requires_ack, created_at FROM messages WHERE thread_id = ? ORDER BY created_at ASC'
+      'SELECT id, sender, recipient, body, thread_id, priority, requires_ack, created_at FROM messages WHERE thread_id = ? ORDER BY id ASC'
     ).all(threadId);
     db.close();
     return rows;

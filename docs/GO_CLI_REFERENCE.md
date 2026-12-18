@@ -52,6 +52,10 @@ go build -ldflags "-s -w" -tags fts5 -o a2a ./cmd/a2a/
 | `project` | Show project info | |
 | `version` | Show version | |
 
+## Message Ordering
+
+`recv` returns unread messages by priority (1=URGENT, 2=HIGH, 3=NORMAL, 4=LOW), then by insertion `id` — FIFO within a priority level. `thread` lists messages by insertion id (oldest first). `peek` returns recent messages oldest first, ordered by insertion `id`.
+
 ## Project Resolution
 
 The project name is resolved in this order (same as Python CLI):

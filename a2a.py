@@ -515,7 +515,7 @@ def _fetch_messages(conn: sqlite3.Connection, agent_id: str, unread_only: bool, 
     if priority_min is not None:
         base += "AND m.priority <= ? "
         params.append(priority_min)
-    base += "ORDER BY m.priority ASC, m.created_at ASC"
+    base += "ORDER BY m.priority ASC, m.id ASC"
     if limit:
         base += " LIMIT ?"
         params.append(limit)
@@ -612,7 +612,7 @@ def cmd_peek(args) -> None:
         limit = 1000
     rows = conn.execute(
         f"SELECT {MSG_COLS} FROM messages "
-        "ORDER BY created_at DESC LIMIT ?",
+        "ORDER BY id DESC LIMIT ?",
         (limit,),
     ).fetchall()
     conn.close()
@@ -631,7 +631,7 @@ def cmd_thread(args) -> None:
     conn.commit()
     rows = conn.execute(
         f"SELECT {MSG_COLS} FROM messages "
-        "WHERE thread_id = ? ORDER BY created_at ASC",
+        "WHERE thread_id = ? ORDER BY id ASC",
         (args.id,),
     ).fetchall()
     conn.close()
@@ -1158,6 +1158,11 @@ def build_parser() -> argparse.ArgumentParser:
               a2a thread <id>                    # thread view (v1.1)
               a2a search <query>    --json      # search bus (FTS5 + LIKE fallback)
               a2a stats            --json       # bus statistics (v1.1)
+
+            Message ordering:
+              recv delivers unread messages by priority (1=URGENT, 2=HIGH,
+              3=NORMAL, 4=LOW), then insertion id (FIFO within a priority level).
+              thread and peek order by insertion id (oldest first).
         """),
     )
     p.add_argument("--project", help="project name (overrides $A2A_PROJECT and cwd)")
@@ -1206,7 +1211,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true", help="output as JSON")
     s.set_defaults(func=cmd_send)
 
-    s = sub.add_parser("recv", help="receive messages")
+    s = sub.add_parser("recv", help="receive messages (priority 1 first, then insertion id)",
+                       description="Receive unread messages ordered by priority (1=URGENT first), then insertion id (FIFO within a priority level).")
     s.add_argument("--as", dest="as_", required=True)
     s.add_argument("--wait", type=float, default=0,
                    help="block up to N seconds for at least one message")
@@ -1223,12 +1229,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_recv)
 
-    s = sub.add_parser("peek", help="show recent messages (no read-tracking)")
+    s = sub.add_parser("peek", help="show recent messages (no read-tracking)",
+                       description="Show recent messages oldest first, ordered by insertion id.")
     s.add_argument("--limit", type=int, default=20)
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_peek)
 
-    s = sub.add_parser("thread", help="show all messages in a thread")
+    s = sub.add_parser("thread", help="show all messages in a thread",
+                       description="Show all messages in a thread, ordered by insertion id (oldest first).")
     s.add_argument("id", help="thread id")
     s.add_argument("--json", action="store_true", help="output as JSON")
     s.set_defaults(func=cmd_thread)

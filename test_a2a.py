@@ -313,6 +313,74 @@ class TestMessaging(unittest.TestCase):
         # Self-sent msg should NOT appear without --include-self
         self.assertNotIn("self message", output)
 
+    def test_recv_same_priority_orders_by_id_not_timestamp(self):
+        """Same-priority messages are delivered in insertion (id) order, not created_at order."""
+        conn = a2a.connect(self.project)
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, priority, created_at) "
+            "VALUES (?,?,?,?,?)",
+            ("alice", "bob", "first-inserted", 3, 200.0),
+        )
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, priority, created_at) "
+            "VALUES (?,?,?,?,?)",
+            ("alice", "bob", "second-inserted", 3, 100.0),
+        )
+        conn.commit()
+        conn.close()
+
+        import io
+        old_stdout = sys.stdout
+        sys.stdout = io.StringIO()
+        try:
+            args = a2a.argparse.Namespace(
+                project=self.project, **{"as_": "bob", "wait": 0, "all": False,
+                                         "peek": False, "limit": 0, "since": None,
+                                         "json": True, "include_self": False}
+            )
+            a2a.cmd_recv(args)
+            output = sys.stdout.getvalue()
+        finally:
+            sys.stdout = old_stdout
+        bodies = [m["body"] for m in json.loads(output)]
+        self.assertEqual(
+            bodies, ["first-inserted", "second-inserted"],
+            "same-priority recv must be FIFO by insertion id, not created_at",
+        )
+
+    def test_recv_orders_by_priority_then_id(self):
+        """recv delivers priority 1 (URGENT) first, then insertion id within a priority."""
+        conn = a2a.connect(self.project)
+        rows = [
+            ("normal-first", 3, 300.0),
+            ("urgent", 1, 100.0),
+            ("normal-second", 3, 50.0),
+        ]
+        for body, prio, ts in rows:
+            conn.execute(
+                "INSERT INTO messages(sender, recipient, body, priority, created_at) "
+                "VALUES (?,?,?,?,?)",
+                ("alice", "bob", body, prio, ts),
+            )
+        conn.commit()
+        conn.close()
+
+        import io
+        old_stdout = sys.stdout
+        sys.stdout = io.StringIO()
+        try:
+            args = a2a.argparse.Namespace(
+                project=self.project, **{"as_": "bob", "wait": 0, "all": False,
+                                         "peek": False, "limit": 0, "since": None,
+                                         "json": True, "include_self": False}
+            )
+            a2a.cmd_recv(args)
+            output = sys.stdout.getvalue()
+        finally:
+            sys.stdout = old_stdout
+        bodies = [m["body"] for m in json.loads(output)]
+        self.assertEqual(bodies, ["urgent", "normal-first", "normal-second"])
+
     def test_recv_include_self(self):
         """--include-self makes self-sent messages visible."""
         conn = a2a.connect(self.project)
@@ -1272,6 +1340,75 @@ class TestEdgeCases(unittest.TestCase):
         self.assertIn("second", output)
         # Chronological order: first should appear before second
         self.assertLess(output.index("first"), output.index("second"))
+
+    def test_cmd_thread_orders_by_id_not_timestamp(self):
+        """Thread view is ordered by insertion id, even when created_at is out of order."""
+        conn = a2a.connect(self.project)
+        for agent_id in ("alice", "bob"):
+            conn.execute(
+                "INSERT INTO agents(id, status, created_at, last_seen) VALUES (?,?,?,?)",
+                (agent_id, "active", a2a.now(), a2a.now())
+            )
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, thread_id, created_at) VALUES (?,?,?,?,?)",
+            ("alice", "bob", "thread-first", "thread-order", 200.0),
+        )
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, thread_id, created_at) VALUES (?,?,?,?,?)",
+            ("bob", "alice", "thread-second", "thread-order", 100.0),
+        )
+        conn.commit()
+        conn.close()
+
+        import io, sys
+        old_stdout = sys.stdout
+        sys.stdout = io.StringIO()
+        try:
+            a2a.cmd_thread(a2a.argparse.Namespace(
+                project=self.project, id="thread-order", json=True
+            ))
+            output = sys.stdout.getvalue()
+        finally:
+            sys.stdout = old_stdout
+        bodies = [m["body"] for m in json.loads(output)]
+        self.assertEqual(
+            bodies, ["thread-first", "thread-second"],
+            "thread view must be ordered by insertion id, not created_at",
+        )
+
+    def test_cmd_peek_orders_by_id_not_timestamp(self):
+        """Peek is ordered by insertion id, even when created_at is out of order."""
+        conn = a2a.connect(self.project)
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, created_at) VALUES (?,?,?,?)",
+            ("alice", "bob", "peek-first", 200.0),
+        )
+        conn.execute(
+            "INSERT INTO messages(sender, recipient, body, created_at) VALUES (?,?,?,?)",
+            ("alice", "bob", "peek-second", 100.0),
+        )
+        conn.commit()
+        conn.close()
+
+        import io, sys
+        old_stdout = sys.stdout
+        try:
+            sys.stdout = io.StringIO()
+            a2a.cmd_peek(a2a.argparse.Namespace(project=self.project, limit=10, json=True))
+            output = sys.stdout.getvalue()
+            sys.stdout = io.StringIO()
+            a2a.cmd_peek(a2a.argparse.Namespace(project=self.project, limit=1, json=True))
+            limited = sys.stdout.getvalue()
+        finally:
+            sys.stdout = old_stdout
+        self.assertEqual(
+            [m["body"] for m in json.loads(output)],
+            ["peek-first", "peek-second"],
+        )
+        self.assertEqual(
+            [m["body"] for m in json.loads(limited)],
+            ["peek-second"],
+        )
 
     def test_cmd_thread_empty(self):
         """cmd_thread with unknown thread ID prints a notice."""

@@ -76,6 +76,8 @@ match client.send("bob", "Hello", ttl, Some("thread-1")) {
 ### recv(wait, unread_only, include_self, limit) -> Result<Vec<Message>>
 
 Receive messages. Returns after finding messages, or after `wait` seconds.
+Messages are ordered by priority (1=URGENT first), then insertion id (FIFO
+within a priority level).
 
 ```rust
 match client.recv(30, true, false, Some(10)) {
@@ -86,7 +88,7 @@ match client.recv(30, true, false, Some(10)) {
 
 ### peek(limit) -> Result<Vec<Message>>
 
-View recent messages without marking as read.
+View recent messages without marking as read. Returned oldest first.
 
 ```rust
 match client.peek(50) {
@@ -153,7 +155,7 @@ match client.search("important", 100) {
 
 ### thread(thread_id) -> Result<Vec<Message>>
 
-Get all messages in a thread.
+Get all messages in a thread, ordered by insertion id (oldest first).
 
 ```rust
 match client.thread("42") {

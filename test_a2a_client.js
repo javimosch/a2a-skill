@@ -357,6 +357,34 @@ test('peek() returns messages in chronological order', async () => {
   assert.ok(idx('First') < idx('Second'));
 });
 
+test('peek() returns messages oldest first by insertion id', async () => {
+  const project = 'peek-id-order';
+  const dir = path.join(tmpDir, '.a2a', project);
+  fs.mkdirSync(dir, { recursive: true });
+  const dbPath = path.join(dir, 'database.db');
+  const db = new DatabaseSync(dbPath);
+  db.exec(`
+    PRAGMA journal_mode=WAL;
+    CREATE TABLE agents (id TEXT PRIMARY KEY, role TEXT, prompt TEXT, cli TEXT,
+      status TEXT NOT NULL DEFAULT 'active', pid INTEGER, created_at REAL NOT NULL, last_seen REAL NOT NULL);
+    CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, sender TEXT NOT NULL,
+      recipient TEXT, body TEXT NOT NULL, thread_id TEXT, ttl_seconds INTEGER,
+      priority INTEGER DEFAULT 3, requires_ack INTEGER DEFAULT 0, created_at REAL NOT NULL);
+    CREATE TABLE reads (agent_id TEXT NOT NULL, message_id INTEGER NOT NULL,
+      read_at REAL NOT NULL, PRIMARY KEY (agent_id, message_id));
+  `);
+  db.prepare('INSERT INTO messages(sender, recipient, body, created_at) VALUES (?,?,?,?)').run('alice', 'bob', 'js-peek-first', 200);
+  db.prepare('INSERT INTO messages(sender, recipient, body, created_at) VALUES (?,?,?,?)').run('alice', 'bob', 'js-peek-second', 100);
+  db.close();
+  const alice = new A2AClient(project, 'alice');
+  alice.dbDir = dir;
+  alice.dbPath = dbPath;
+  const msgs = await alice.peek(10);
+  assert.deepStrictEqual(msgs.map(m => m.body), ['js-peek-first', 'js-peek-second']);
+  const limited = await alice.peek(1);
+  assert.deepStrictEqual(limited.map(m => m.body), ['js-peek-second']);
+});
+
 // --- listPeers ---
 
 test('listPeers() returns all agents', async () => {

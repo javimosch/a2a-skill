@@ -209,7 +209,8 @@ class A2AClientAsync:
             priority_min: Min priority (1=URGENT, 4=LOW; returns >= this level)
 
         Returns:
-            List of message dicts
+            List of message dicts, ordered by priority (1=URGENT first),
+            then insertion id (FIFO within a priority level)
 
         Raises:
             ValueError: If wait is negative or priority_min is invalid
@@ -250,7 +251,7 @@ class A2AClientAsync:
                 query += " AND priority <= ?"
                 params.append(priority_min)
 
-            query += " ORDER BY priority ASC, created_at ASC"
+            query += " ORDER BY priority ASC, id ASC"
             if limit > 0:
                 query += " LIMIT ?"
                 params.append(limit)
@@ -297,7 +298,7 @@ class A2AClientAsync:
         await conn.commit()
         cursor = await conn.execute(
             "SELECT id, sender, recipient, body, thread_id, priority, requires_ack, created_at "
-            "FROM messages ORDER BY created_at DESC LIMIT ?",
+            "FROM messages ORDER BY id DESC LIMIT ?",
             (limit,),
         )
         rows = await cursor.fetchall()
@@ -336,7 +337,7 @@ class A2AClientAsync:
             thread_id: Thread ID (must not be empty)
 
         Returns:
-            List of message dicts
+            List of message dicts, ordered by insertion id (FIFO)
 
         Raises:
             ValueError: If thread_id is empty or whitespace-only
@@ -346,7 +347,7 @@ class A2AClientAsync:
         conn = await self._connect()
         cursor = await conn.execute(
             "SELECT id, sender, recipient, body, thread_id, priority, requires_ack, created_at "
-            "FROM messages WHERE thread_id = ? ORDER BY created_at ASC",
+            "FROM messages WHERE thread_id = ? ORDER BY id ASC",
             (thread_id,),
         )
         rows = await cursor.fetchall()

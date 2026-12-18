@@ -133,7 +133,8 @@ messages = client.recv(
 ) -> List[Dict[str, Any]]
 ```
 
-Receive messages addressed to this agent.
+Receive messages addressed to this agent. Messages are ordered by priority
+(1=URGENT first), then insertion id (FIFO within a priority level).
 
 **Parameters:**
 - `wait`: Block up to N seconds waiting for messages (0 = don't block)
@@ -334,7 +335,7 @@ Get all messages in a specific thread.
 **Parameters:**
 - `thread_id`: Thread ID (must match a message's `thread_id` field)
 
-**Returns:** List of message dicts in thread, ordered chronologically
+**Returns:** List of message dicts in thread, ordered by insertion id (FIFO)
 
 **Example:**
 ```python
